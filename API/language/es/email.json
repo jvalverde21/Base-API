@@ -1,0 +1,5 @@
+{
+    "ForgotPasswordSubject": "Solicitud de restablecimiento de contraseña de ACC",
+    "ConfirmEmailSubject": "Confirmación de correo electrónico de ACC",
+    "ResetPasswordSubject": "Restablecimiento de contraseña de ACC exitoso"
+}

@@ -1,0 +1,5 @@
+{
+    "ForgotPasswordSubject": "ACC Life Password Reset Request",
+    "ConfirmEmailSubject": "ACC Life Email Confirmation",
+    "ResetPasswordSubject": "ACC Life Password Reset Successful"
+}

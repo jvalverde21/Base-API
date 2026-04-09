@@ -1,0 +1,11 @@
+{
+    "UserCreated": "Usuario creado con éxito",
+    "UserUpdated": "Usuario actualizado con éxito",
+    "UserDeleted": "Usuario eliminado con éxito",
+    "UserActivated": "Usuario activado con éxito",
+    "CreateUserFailed": "Error al crear el usuario",
+    "UpdateUserFailed": "Error al actualizar el usuario",
+    "DeleteUserFailed": "Error al eliminar el usuario",
+    "ActivateUserFailed": "Error al activar el usuario",
+    "GetUserFailed": "Error al obtener el usuario"
+}

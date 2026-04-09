@@ -1,0 +1,28 @@
+name: PR Validations
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+      - staging
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
+    #   - name: Install dependencies
+    #     run: npm install
+    #     working-directory: ./api
+
+    #   - name: Run unit tests
+    #     run: npm test
+    #     working-directory: ./api

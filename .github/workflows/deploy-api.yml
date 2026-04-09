@@ -1,0 +1,112 @@
+name: Deploy API Elements
+permissions:
+  id-token: write
+  contents: read
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Select the environment to deploy
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - staging
+          - prod
+      region:
+        description: AWS region to deploy to
+        type: choice
+        required: true
+        default: us-west-2
+        options:
+          - us-east-1
+          - us-west-2
+  push:
+    paths:
+      - infra/**
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment }}
+    env:
+      AWS_REGION: ${{ github.event.inputs.region }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.6.6
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v3
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ github.event.inputs.region }}
+
+      - name: Install dependencies
+        working-directory: ./ACC
+        run: |
+          rm -rf node_modules
+          npm ci
+
+      - name: Build project
+        working-directory: ./ACC
+        run: |
+          npm run build
+      - name: Package Lambda
+        working-directory: ./ACC
+        id: package
+        run: |
+          DATETIME=$(date +'%Y%m%d-%H%M%S')
+          ZIPNAME="deployment-package-$DATETIME.zip"
+          zip -r $ZIPNAME dist node_modules language emailTemplates
+          echo "zip_name=$ZIPNAME" >> $GITHUB_OUTPUT
+        
+      - name: Upload Lambda package to S3
+        working-directory: ./ACC
+        run: |
+          aws s3 cp ${{ steps.package.outputs.zip_name }} s3://acc-api-s3-${{ env.AWS_REGION }}-${{ github.event.inputs.environment }}/deployments/${{ steps.package.outputs.zip_name }}
+
+      - name: Terraform Init
+        run: terraform -chdir=infra/envs/${{ github.event.inputs.environment }} init -backend-config="bucket=acc-api-s3-${{ env.AWS_REGION }}-${{ github.event.inputs.environment }}" -backend-config="key=bootstrap/terraform.tfstate" -backend-config="region=${{ env.AWS_REGION }}" -backend-config="dynamodb_table=tf-locks-acc-api-${{ env.AWS_REGION }}-${{ github.event.inputs.environment }}" -backend-config="encrypt=true"
+        env:
+          TF_IN_AUTOMATION: "1"
+          TF_LOG: INFO                 # change to DEBUG if you need more detail
+          TF_LOG_PATH: terraform.log   # captures detailed logs to download as artifact
+          AWS_MAX_ATTEMPTS: "2"        # avoid very long AWS SDK retries
+          AWS_STS_REGIONAL_ENDPOINTS: "regional"
+      - name: Terraform Validate
+        run: terraform -chdir=infra/envs/${{ github.event.inputs.environment }} validate
+        env:
+          TF_IN_AUTOMATION: "1"
+          TF_LOG: INFO                 # change to DEBUG if you need more detail
+          TF_LOG_PATH: terraform.log   # captures detailed logs to download as artifact
+          AWS_MAX_ATTEMPTS: "2"        # avoid very long AWS SDK retries
+          AWS_STS_REGIONAL_ENDPOINTS: "regional"
+      - name: Terraform Plan
+        run: terraform -chdir=infra/envs/${{ github.event.inputs.environment }} plan -input=false -no-color -var="aws_region=${{ github.event.inputs.region }}" -var="org=acc" -var="env=${{ github.event.inputs.environment }}" -var="lambda_zip_name=${{ steps.package.outputs.zip_name }}" -var="db_username=${{ secrets.RDS_USERNAME }}" -var="db_password=${{ secrets.RDS_PASSWORD }}" -out=tfplan
+        env:
+          TF_IN_AUTOMATION: "1"
+          TF_LOG: INFO                 # change to DEBUG if you need more detail
+          TF_LOG_PATH: terraform.log   # captures detailed logs to download as artifact
+          AWS_MAX_ATTEMPTS: "2"        # avoid very long AWS SDK retries
+          AWS_STS_REGIONAL_ENDPOINTS: "regional"
+      - name: Terraform Apply
+        if: github.event_name == 'workflow_dispatch'
+        run: terraform -chdir=infra/envs/${{ github.event.inputs.environment }} apply -auto-approve tfplan
+      - name: Get Terraform Outputs
+        id: tf_outputs
+        run: |
+          echo "API_ID=$(terraform -chdir=infra/envs/${{ github.event.inputs.environment }} output -raw api_gateway_rest_api_id)" >> $GITHUB_ENV
+      - name: Deploy API Gateway Stage
+        run: |
+            aws apigateway create-deployment \
+              --rest-api-id "$API_ID" \
+              --stage-name dev \
+              --description "Automated deployment from GitHub Actions"
+        env:
+          AWS_REGION: ${{ github.event.inputs.region }}

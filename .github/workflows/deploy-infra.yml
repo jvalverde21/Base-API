@@ -1,0 +1,76 @@
+name: Deploy Infrastructure
+permissions:
+  id-token: write
+  contents: read
+'on':
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Select the environment to deploy
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - staging
+          - prod
+      region:
+        description: AWS region to deploy to
+        type: choice
+        required: true
+        default: us-west-2
+        options:
+          - us-east-1
+          - us-west-2
+  push:
+    paths:
+      - infra/**
+    branches:
+      - main
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment }}
+    env:
+      AWS_REGION: ${{ github.event.inputs.region }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.6.6
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v3
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: State checkup
+        run: terraform -chdir=infra/bootstrap state list || echo "State is empty or does not exist yet"
+      - name: Terraform Init
+        run: terraform -chdir=infra/bootstrap init -backend-config="bucket=tfstate-acc-${{ env.AWS_REGION }}-${{ github.event.inputs.environment }}" -backend-config="key=bootstrap/terraform.tfstate" -backend-config="region=${{ env.AWS_REGION }}" -backend-config="dynamodb_table=tf-locks-acc-${{ env.AWS_REGION }}-${{ github.event.inputs.environment }}" -backend-config="encrypt=true"
+        env:
+          TF_IN_AUTOMATION: "1"
+          TF_LOG: INFO                 # change to DEBUG if you need more detail
+          TF_LOG_PATH: terraform.log   # captures detailed logs to download as artifact
+          AWS_MAX_ATTEMPTS: "2"        # avoid very long AWS SDK retries
+          AWS_STS_REGIONAL_ENDPOINTS: "regional"
+      - name: Terraform Validate
+        run: terraform -chdir=infra/bootstrap validate
+        env:
+          TF_IN_AUTOMATION: "1"
+          TF_LOG: INFO                 # change to DEBUG if you need more detail
+          TF_LOG_PATH: terraform.log   # captures detailed logs to download as artifact
+          AWS_MAX_ATTEMPTS: "2"        # avoid very long AWS SDK retries
+          AWS_STS_REGIONAL_ENDPOINTS: "regional"
+      - name: Terraform Plan
+        run: terraform -chdir=infra/bootstrap plan -input=false -no-color -var="aws_region=${{ env.AWS_REGION }}" -var="org=acc" -var="env=${{ github.event.inputs.environment }}" -out=tfplan
+        env:
+          TF_IN_AUTOMATION: "1"
+          TF_LOG: INFO                 # change to DEBUG if you need more detail
+          TF_LOG_PATH: terraform.log   # captures detailed logs to download as artifact
+          AWS_MAX_ATTEMPTS: "2"        # avoid very long AWS SDK retries
+          AWS_STS_REGIONAL_ENDPOINTS: "regional"
+      - name: Terraform Apply
+        if: github.event_name == 'workflow_dispatch'
+        run: terraform -chdir=infra/bootstrap apply -auto-approve tfplan

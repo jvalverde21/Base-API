@@ -1,0 +1,9 @@
+{
+    "SnsEnabledFor2FA": "SNS enabled for 2FA and SNS code sent successfully",
+    "SnsCodeSent": "SNS code sent successfully",
+    "SnsCodeValid": "SNS code is valid",
+    "ValidToken": "Token is valid",
+    "PasswordResetSuccessfully": "Password reset successfully",
+    "EventCreated": "Event created successfully",
+    "EventUpdated": "Event updated successfully"
+}

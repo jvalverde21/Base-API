@@ -1,0 +1,9 @@
+{
+    "SnsEnabledFor2FA": "SNS habilitado para 2FA y código SNS enviado con éxito",
+    "SnsCodeSent": "Código SNS enviado con éxito",
+    "SnsCodeValid": "Código SNS es válido",
+    "ValidToken": "Token es válido",
+    "PasswordResetSuccessfully": "Contraseña restablecida con éxito",
+    "EventCreated": "Evento creado con éxito",
+    "EventUpdated": "Evento actualizado con éxito"
+}
