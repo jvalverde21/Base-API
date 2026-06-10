@@ -29,3 +29,18 @@ output "dynamodb_table_name" {
 output "sns_topic_arn" {
   value = aws_sns_topic.your_topic.arn
 }
+
+output "web_bucket_name" {
+  value       = aws_s3_bucket.web_app.bucket
+  description = "Name of the S3 bucket used to host the web app"
+}
+
+output "cloudfront_domain_name" {
+  value       = aws_cloudfront_distribution.web_app.domain_name
+  description = "CloudFront domain to access the web app (e.g. use in DNS CNAME)"
+}
+
+output "cloudfront_distribution_id" {
+  value       = aws_cloudfront_distribution.web_app.id
+  description = "CloudFront distribution ID — used for cache invalidations in CI/CD"
+}
